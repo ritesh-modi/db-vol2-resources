@@ -1,0 +1,21 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 39, Listing 39.12 - The author clicks Server > Publish Workbook...
+#
+# Extracted from the chapter generator script.
+
+# The author clicks Server > Publish Workbook...
+#
+#   Workbook name:       Retail Executive Dashboard
+#   Project:             Retail Analytics
+#   Data Source:         main_prod.retail (the just-configured connection)
+#
+# When prompted for "Authentication":
+#   Choose: "Embedded credentials"
+#   Authentication method: OAuth
+#   Account type: Service principal
+#   Application ID:   <the sp-retail-tableau-prod app id>
+#   Client secret:    <fetched from Azure Key Vault via the company SSO>
+#
+# Tableau Server caches the SP identity and uses it for every refresh
+# and every downstream user's query.

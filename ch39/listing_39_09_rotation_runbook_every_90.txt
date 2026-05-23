@@ -1,0 +1,25 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 39, Listing 39.9 - Rotation runbook. Every 90 days, in four steps.
+#
+# Extracted from the chapter generator script.
+
+# Rotation runbook. Every 90 days, in four steps.
+APP_ID="<sp-retail-tableau-prod application id>"
+VAULT="kv-retail-prod"
+
+# Step 1: Generate the new secret; Entra keeps the old one valid.
+NEW_SECRET=$(az ad app credential reset --id "${APP_ID}" \
+    --append --years 2 --display-name "rotation-$(date +%Y%m)" \
+    --query password -o tsv)
+
+# Step 2: Store the new secret in Key Vault. Keep the old version named.
+az keyvault secret set --vault-name "${VAULT}" \
+    --name "tableau-prod-client-secret" --value "${NEW_SECRET}"
+
+# Step 3: Update the Tableau Server connection to point at the new secret.
+# (Manual via Tableau admin UI; automate for scale with tabcmd.)
+
+# Step 4: After 48 hours of confirmed new-secret use, retire the old one.
+OLD_KEY_ID="<the old credential's keyId>"
+az ad app credential delete --id "${APP_ID}" --key-id "${OLD_KEY_ID}"

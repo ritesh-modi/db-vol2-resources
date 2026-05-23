@@ -1,0 +1,16 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 40, Listing 40.3 - In the Databricks UI: Dashboards > Create dashboard.
+#
+# Extracted from the chapter generator script.
+
+# In the Databricks UI: Dashboards > Create dashboard.
+#   Name: Retail Executive Dashboard
+#   Location: /Workspace/Shared/retail/dashboards/
+#   Warehouse: retail_exec_bi (Medium serverless)
+#
+# Add three more pages via the + tab button:
+#   Page 1: Summary    (default page; KPIs + top charts)
+#   Page 2: Products   (product-category drill-down)
+#   Page 3: Regions    (regional-performance detail)
+#   Page 4: Customers  (customer-cohort analysis)

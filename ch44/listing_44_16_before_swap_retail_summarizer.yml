@@ -1,0 +1,37 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 44, Listing 44.16 - Before the swap: retail-summarizer pointed at Claude Sonnet.
+#
+# Extracted from the chapter generator script.
+
+# Before the swap: retail-summarizer pointed at Claude Sonnet.
+# After the swap: same endpoint, Gemini behind it. One-field change.
+
+# bundle.yml fragment (before)
+resources:
+  serving_endpoints:
+    retail_summariser:
+      name: retail-summarizer
+      config:
+        served_entities:
+          - name: summarizer
+            external_model:
+              provider: ANTHROPIC
+              name: claude-sonnet-4-6
+              task: llm/v1/chat
+              anthropic_config:
+                anthropic_api_key: '{{secrets/retail-prod-vault/anthropic-key}}'
+
+# bundle.yml fragment (after the swap)
+resources:
+  serving_endpoints:
+    retail_summariser:
+      name: retail-summarizer
+      config:
+        served_entities:
+          - name: summarizer
+            entity_name: system.ai.gemini_3_1_flash_lite   # Databricks-hosted, no key
+            entity_version: '1'
+
+# Deploy: databricks bundle deploy -t prod
+# Verify:  call retail-summarizer from a notebook, check the response and usage

@@ -1,0 +1,32 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 54, Listing 54.9 - Databricks App bundle resource for the support console.
+#
+# Lives at: resources/apps/retail_support_console.yml inside the retail bundle.
+# Pairs with the Streamlit app at `app/app.py` at the bundle root (listing 54.8).
+
+resources:
+  apps:
+    retail_support_console:
+      name: retail-support-console
+      # source_code_path is relative to THIS resource file's directory.
+      # With the file at resources/apps/retail_support_console.yml, the
+      # path `../app` resolves to resources/app — NOT to the bundle root.
+      # To reach an `app/` directory at the bundle root, escape both
+      # `apps/` and `resources/`: `../../app`.
+      source_code_path: ../../app
+      config:
+        command: ["streamlit", "run", "app.py", "--server.port", "8080"]
+        env:
+          - name: DATABRICKS_WAREHOUSE_ID
+            value: ${var.warehouse_id}
+      # The App's service principal. UC permissions for this SP determine
+      # what the app can access; per-user auth layers on top through
+      # st.context.user (the logged-in UC principal).
+      user_api_scopes:
+        - sql
+        - serving.serving-endpoints
+        - database
+      permissions:
+        - user_name: retail-support-team@contoso.onmicrosoft.com
+          level: CAN_USE

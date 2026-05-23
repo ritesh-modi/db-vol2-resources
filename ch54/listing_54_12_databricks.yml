@@ -1,0 +1,63 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 54, Listing 54.12 - Top-level Databricks Asset Bundle (databricks.yml).
+#
+# Lives at the root of the retail-intelligence-platform repo. Every other
+# resource file under `resources/` is included here and gets deployed as
+# part of a single `databricks bundle deploy --target <env>` call.
+#
+# Three environments (dev / staging / prod) share the same resource
+# definitions but override catalog, schema prefix, compute targets, and
+# the identity that performs the deploy.
+
+bundle:
+  name: retail_intelligence_platform
+
+include:
+  - resources/jobs/*.yml
+  - resources/pipelines/*.yml
+  - resources/models/*.yml
+  - resources/serving/*.yml
+  - resources/apps/*.yml
+  - resources/dashboards/*.yml
+  - resources/monitors/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog used for this environment
+  schema_prefix:
+    description: Prefix for all schemas (bronze/silver/gold/ml)
+  warehouse_id:
+    description: Serverless SQL warehouse used by dashboards and the app
+
+targets:
+  dev:
+    default: true
+    workspace:
+      host: https://adb-dev.azuredatabricks.net
+    variables:
+      catalog: retail_dev
+      schema_prefix: ""
+      warehouse_id: ${secrets.warehouse_dev}
+    run_as:
+      user_name: dev-deployer@contoso.onmicrosoft.com
+
+  staging:
+    workspace:
+      host: https://adb-staging.azuredatabricks.net
+    variables:
+      catalog: retail_staging
+      schema_prefix: ""
+      warehouse_id: ${secrets.warehouse_staging}
+
+  prod:
+    workspace:
+      host: https://adb-prod.azuredatabricks.net
+    variables:
+      catalog: retail
+      schema_prefix: ""
+      warehouse_id: ${secrets.warehouse_prod}
+    run_as:
+      # A dedicated service principal in prod. Humans never deploy prod
+      # directly; GitHub Actions authenticates as this SP.
+      service_principal_name: sp-retail-prod-deployer

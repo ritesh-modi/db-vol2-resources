@@ -1,0 +1,40 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 39, Listing 39.8 - One-time setup per SP. The pattern from Chapter 27 Section 27.2.
+#
+# Extracted from the chapter generator script.
+
+# One-time setup per SP. The pattern from Chapter 27 Section 27.2.
+# Run with `az login` already done.
+
+APP_NAME="sp-retail-tableau-prod"
+
+# Step 1: Create an Entra app registration (the SP lives here).
+APP_ID=$(az ad app create --display-name "${APP_NAME}" \
+    --query appId -o tsv)
+SP_OBJECT_ID=$(az ad sp create --id "${APP_ID}" --query id -o tsv)
+
+# Step 2: Create a client secret; save in Azure Key Vault.
+CLIENT_SECRET=$(az ad app credential reset --id "${APP_ID}" \
+    --years 2 --query password -o tsv)
+az keyvault secret set --vault-name "kv-retail-prod" \
+    --name "tableau-prod-client-secret" \
+    --value "${CLIENT_SECRET}"
+
+# Step 3: Register the SP inside Databricks (account admin action).
+databricks account service-principals create --application-id "${APP_ID}" \
+    --display-name "${APP_NAME}"
+
+# Step 4: Grant workspace access.
+databricks service-principals assign --workspace-id "${PROD_WORKSPACE_ID}" \
+    --application-id "${APP_ID}"
+
+# Step 5: Grant UC + warehouse access.
+databricks GRANT USAGE ON CATALOG main_prod TO `${APP_NAME}`
+databricks GRANT USAGE ON SCHEMA main_prod.retail TO `${APP_NAME}`
+databricks GRANT SELECT ON ALL TABLES IN SCHEMA main_prod.retail
+    TO `${APP_NAME}`
+databricks GRANT CAN_USE ON WAREHOUSE retail_exec_bi TO `${APP_NAME}`
+
+# Done. Tableau Server now authenticates as this SP by passing the
+# Application ID and the Key Vault-sourced secret.

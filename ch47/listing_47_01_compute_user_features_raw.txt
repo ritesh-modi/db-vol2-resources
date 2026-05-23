@@ -1,0 +1,71 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 47, Listing 47.1 - Compute user features from raw events. Regular Spark all the way down.
+#
+# Extracted from the chapter generator script.
+
+# Compute user features from raw events. Regular Spark all the way down.
+from pyspark.sql import functions as F
+from pyspark.sql.window import Window
+
+orders = spark.table("main_prod.retail.orders")
+# Columns: order_id, user_id, order_ts (TIMESTAMP), total_amount_inr,
+#          category (STRING), status (STRING)
+
+# Only include completed orders; returns are netted by amount.
+completed = orders.filter(F.col("status").isin("completed", "returned"))
+
+# 30-day order count and spend: window by user, filter to 30 days.
+cutoff = F.current_timestamp()
+recent = completed.filter(
+    F.col("order_ts") >= cutoff - F.expr("INTERVAL 30 DAYS")
+).groupBy("user_id").agg(
+    F.count("*").alias("orders_30d"),
+    F.sum("total_amount_inr").alias("spend_30d"),
+)
+
+# Lifetime spend: same aggregation, no window.
+lifetime = completed.groupBy("user_id").agg(
+    F.sum("total_amount_inr").alias("lifetime_spend"),
+)
+
+# Days since last purchase.
+last_order = completed.groupBy("user_id").agg(
+    F.max("order_ts").alias("last_order_ts"),
+).withColumn(
+    "days_since_last_order",
+    F.datediff(F.current_timestamp(), F.col("last_order_ts")),
+)
+
+# Top category preference: the category with the most orders in 90 days.
+last_90d = completed.filter(
+    F.col("order_ts") >= cutoff - F.expr("INTERVAL 90 DAYS")
+)
+by_cat = last_90d.groupBy("user_id", "category").agg(F.count("*").alias("n"))
+rank_win = Window.partitionBy("user_id").orderBy(F.desc("n"))
+top_category = (by_cat
+    .withColumn("rk", F.row_number().over(rank_win))
+    .filter(F.col("rk") == 1)
+    .select("user_id", F.col("category").alias("top_category_90d"))
+)
+
+# Join them all on user_id. Add the feature_ts stamp.
+user_features = (recent
+    .join(lifetime,     "user_id", "outer")
+    .join(last_order.select("user_id", "days_since_last_order"),
+          "user_id", "outer")
+    .join(top_category, "user_id", "outer")
+    .withColumn("feature_ts", F.current_timestamp())
+    .na.fill({"orders_30d": 0, "spend_30d": 0.0})
+)
+
+# That's the DataFrame that will become the feature table.
+user_features.printSchema()
+# root
+#  |-- user_id: string
+#  |-- orders_30d: long
+#  |-- spend_30d: double
+#  |-- lifetime_spend: double
+#  |-- days_since_last_order: integer
+#  |-- top_category_90d: string
+#  |-- feature_ts: timestamp

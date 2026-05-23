@@ -1,0 +1,30 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 39, Listing 39.10 - Create the Tableau SP with the setup script from Section 39.8.
+#
+# Extracted from the chapter generator script.
+
+# Create the Tableau SP with the setup script from Section 39.8.
+APP_NAME="sp-retail-tableau-prod"
+# ... (same 5 steps as before) ...
+
+# Grant the SP exactly what Tableau needs (and no more).
+databricks GRANT USAGE ON CATALOG main_prod TO `${APP_NAME}`;
+databricks GRANT USAGE ON SCHEMA main_prod.retail TO `${APP_NAME}`;
+
+# The specific MVs and metrics this workbook reads.
+databricks GRANT SELECT ON main_prod.retail.mv_revenue_by_region_month
+    TO `${APP_NAME}`;
+databricks GRANT SELECT ON main_prod.retail.mv_top_products_this_quarter
+    TO `${APP_NAME}`;
+databricks GRANT SELECT ON main_prod.retail.dim_region TO `${APP_NAME}`;
+databricks GRANT SELECT ON main_prod.retail.dim_product TO `${APP_NAME}`;
+
+# Grants on the certified metrics the workbook cites.
+databricks GRANT SELECT ON METRIC main_prod.retail.monthly_revenue
+    TO `${APP_NAME}`;
+databricks GRANT SELECT ON METRIC main_prod.retail.churn_rate
+    TO `${APP_NAME}`;
+
+# Warehouse permission.
+databricks GRANT CAN_USE ON WAREHOUSE retail_exec_bi TO `${APP_NAME}`;

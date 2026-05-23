@@ -1,0 +1,52 @@
+{
+  "tools": [
+    {
+      "name": "get_shipment_status",
+      "description": "Fetch the current shipment status for an order. Returns carrier, tracking number, last scan, ETA.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "description": "The customer-facing order ID (A-NNNN format)"
+          }
+        },
+        "required": ["order_id"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "carrier":         { "type": "string" },
+          "tracking_number": { "type": "string" },
+          "last_scan":       { "type": "string" },
+          "eta":             { "type": "string", "format": "date" },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "in_transit", "out_for_delivery", "delivered", "exception"]
+          }
+        },
+        "required": ["status"]
+      }
+    },
+    {
+      "name": "cancel_shipment",
+      "description": "Cancel an in-transit shipment if still cancellable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_id":         { "type": "string" },
+          "reason":           { "type": "string" }
+        },
+        "required": ["order_id"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cancelled":  { "type": "boolean" },
+          "message":    { "type": "string" }
+        },
+        "required": ["cancelled"]
+      }
+    }
+  ]
+}

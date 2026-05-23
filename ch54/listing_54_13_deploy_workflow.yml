@@ -1,0 +1,66 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 54, Listing 54.13 - GitHub Actions CI/CD workflow.
+#
+# Lives at: .github/workflows/deploy.yml at the root of the retail bundle repo.
+#
+# Three jobs chain in order: validate -> deploy-dev (with smoke test) ->
+# deploy-staging (gated on manual approval + full acceptance suite) ->
+# deploy-prod (gated on a second manual approval).
+#
+# Secrets referenced must be configured in GitHub repository settings:
+#   - DATABRICKS_HOST_DEV / DATABRICKS_TOKEN_DEV
+#   - DATABRICKS_HOST_STAGING / DATABRICKS_TOKEN_STAGING (not shown; per job)
+#   - DATABRICKS_HOST_PROD / DATABRICKS_TOKEN_PROD       (not shown; per job)
+# The staging/prod jobs also require GitHub Environment protection rules.
+
+name: Deploy retail intelligence platform
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate --target dev
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST_DEV }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN_DEV }}
+
+  deploy-dev:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle deploy --target dev
+      - run: databricks bundle run smoke_test --target dev
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST_DEV }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN_DEV }}
+
+  deploy-staging:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    environment: staging   # requires manual approval in GitHub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle deploy --target staging
+      - run: databricks bundle run smoke_test --target staging
+      - run: databricks bundle run acceptance_suite --target staging
+
+  deploy-prod:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: prod      # requires second manual approval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle deploy --target prod
+      - run: databricks bundle run smoke_test --target prod

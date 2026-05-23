@@ -1,0 +1,18 @@
+# DEPLOY WITH: reference / directory layout only; no runtime action
+#
+# Chapter 39, Listing 39.4 - Looker admin UI: Connections > Add Connection.
+#
+# Extracted from the chapter generator script.
+
+# Looker admin UI: Connections > Add Connection.
+#
+# Dialect:  Databricks (choose from the dropdown)
+# Host:     adb-1234567890.azuredatabricks.net
+# Port:     443
+# Database: main_prod                      # default catalog; views can override
+# HTTP Path: /sql/1.0/warehouses/abc123def456
+# Authentication: OAuth
+#   Client ID:     <sp-retail-looker-prod application id>
+#   Client Secret: <from Key Vault, pasted at connection setup>
+# Persistent Derived Tables: enable; pick a schema in UC where Looker
+#   can write materialised aggregates.

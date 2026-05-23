@@ -1,0 +1,26 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 49, Listing 49.12 - Lakeflow Job definition in the bundle. Matches Chapter 48's retrain_on_drift
+#
+# Extracted from the chapter generator script.
+
+# Lakeflow Job definition in the bundle. Matches Chapter 48's retrain_on_drift
+# pattern but is triggered by webhook rather than cron.
+
+resources:
+  jobs:
+    retail_recommender_drift_retrain:
+      name: retail-recommender-drift-retrain-prod
+      # No schedule: webhook-triggered only.
+      tasks:
+        - task_key: retrain
+          notebook_task:
+            notebook_path: ../notebooks/retrain_on_drift.py
+            base_parameters:
+              drift_column:   "{{workflow.parameters.drift_column}}"
+              drift_severity: "{{workflow.parameters.drift_severity}}"
+              alert_id:       "{{workflow.parameters.alert_id}}"
+          existing_cluster_id: ${var.training_cluster}
+      # The MLOps SP that owns the promotion flow is also the runner here.
+      run_as:
+        service_principal_name: retail-mlops-sp@contoso.onmicrosoft.com

@@ -1,0 +1,32 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 50, Listing 50.14 - The job that runs the training script.
+#
+# Extracted from the chapter generator script.
+#
+# NOTE: the YAML mirrors the SDK `Task.gen_ai_compute_task` /
+# `GenAiComputeTask` shape (NOT the fictional `serverless_gpu_compute`
+# block earlier revisions of this chapter showed). The training entry
+# point is a script path, not a notebook path, because GenAI compute
+# tasks are script-only.
+
+resources:
+  jobs:
+    sentiment_llm_fine_tune:
+      name: retail-sentiment-llm-fine-tune
+      # Weekly retrain; also triggerable manually.
+      schedule:
+        quartz_cron_expression: "0 0 1 ? * SUN *"    # Sundays at 01:00
+        timezone_id: Asia/Kolkata
+      tasks:
+        - task_key: fine_tune
+          gen_ai_compute_task:
+            dl_runtime_image: databricksruntime/gpu-llama-3:latest
+            training_script_path: ../scripts/fine_tune_sentiment.py
+            source: WORKSPACE
+            mlflow_experiment_name: /Shared/retail_experiments/sentiment_llm
+            compute:
+              num_gpus: 1
+              gpu_type: H100
+      run_as:
+        service_principal_name: retail-mlops-sp@contoso.onmicrosoft.com

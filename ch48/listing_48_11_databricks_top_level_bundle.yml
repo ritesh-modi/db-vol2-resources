@@ -1,0 +1,70 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 48, Listing 48.11 - databricksthe top-level bundle definition.
+#
+# Extracted from the chapter generator script.
+
+# databricks.yml: the top-level bundle definition.
+# Every artifact below (job, endpoint, monitor) is a UC resource.
+
+bundle:
+  name: retail-recommender-mlops
+
+variables:
+  env: {default: prod}
+
+targets:
+  prod:
+    default: true
+    workspace:
+      host: https://adb-1234.azuredatabricks.net
+    run_as:
+      service_principal_name: retail-mlops-sp@contoso.onmicrosoft.com
+
+resources:
+  jobs:
+    weekly_training:
+      name: retail-recommender-training-${var.env}
+      schedule: {quartz_cron_expression: "0 0 2 ? * SUN *", timezone_id: "Asia/Kolkata"}
+      tasks:
+        - task_key: train
+          notebook_task: {notebook_path: ../notebooks/train.py}
+        - task_key: evaluate
+          depends_on: [{task_key: train}]
+          notebook_task: {notebook_path: ../notebooks/evaluate.py}
+        - task_key: promote_to_staging
+          depends_on: [{task_key: evaluate}]
+          notebook_task: {notebook_path: ../notebooks/promote_dev_to_staging.py}
+
+    nightly_regression:
+      name: retail-recommender-nightly-${var.env}
+      schedule: {quartz_cron_expression: "0 0 3 * * ?", timezone_id: "Asia/Kolkata"}
+      tasks:
+        - task_key: regression_check
+          notebook_task: {notebook_path: ../notebooks/nightly_regression.py}
+
+    drift_retrain:
+      name: retail-recommender-drift-retrain-${var.env}
+      # Triggered by a Lakehouse Monitoring webhook (Chapter 49).
+      tasks:
+        - task_key: retrain
+          notebook_task: {notebook_path: ../notebooks/retrain_on_drift.py}
+
+  model_serving_endpoints:
+    retail_recommender:
+      name: retail-recommender
+      config:
+        served_entities:
+          - name: champion
+            entity_name:  main_prod.retail.recommender_model
+            entity_alias: prod
+            workload_size: Small
+            workload_type: CPU
+            scale_to_zero_enabled: false
+            min_provisioned_concurrency: 2
+            max_provisioned_concurrency: 16
+        auto_capture_config:
+          enabled: true
+          catalog_name: main_prod
+          schema_name:  retail_ops
+          table_name_prefix: recommender_inference

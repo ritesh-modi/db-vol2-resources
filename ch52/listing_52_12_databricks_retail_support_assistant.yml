@@ -1,0 +1,117 @@
+# DEPLOY WITH: databricks bundle deploy --target prod
+#
+# Chapter 52, Listing 52.12 - Databricks Asset Bundle for the
+# retail support assistant. Resource types used: experiments,
+# registered_models, model_serving_endpoints, quality_monitors, jobs.
+
+
+bundle:
+  name: retail-support-assistant
+
+variables:
+  env:
+    default: prod
+
+targets:
+  prod:
+    default: true
+    workspace:
+      host: https://adb-<workspace>.cloud.databricks.com
+
+resources:
+
+  # ---------------------------------------------------------------------
+  # MLflow experiment that the supervisor logs into.
+  # ---------------------------------------------------------------------
+  experiments:
+    retail_support_experiment:
+      name: /Users/retail-mlops/retail-support-supervisor
+
+  # ---------------------------------------------------------------------
+  # The registered model the supervisor is registered to in UC.
+  # ---------------------------------------------------------------------
+  registered_models:
+    retail_support_assistant:
+      catalog_name: main
+      schema_name:  retail_ops
+      name:         retail_support_assistant
+      comment:      Supervisor agent that routes to Genie + Agent Bricks + MCP.
+
+  # ---------------------------------------------------------------------
+  # The Model Serving endpoint backing the deployed supervisor.
+  # databricks.agents.deploy() can target this endpoint by name; the
+  # endpoint itself is declared here so DAB owns the lifecycle.
+  # ---------------------------------------------------------------------
+  model_serving_endpoints:
+    retail_support:
+      name: retail-support
+      config:
+        served_entities:
+          - entity_name:    main.retail_ops.retail_support_assistant
+            entity_version: "1"
+            workload_size:  Small
+            scale_to_zero_enabled: false
+        traffic_config:
+          routes:
+            - served_model_name: retail_support_assistant-1
+              traffic_percentage: 100
+        auto_capture_config:
+          catalog_name:       main
+          schema_name:        retail_ops
+          table_name_prefix:  retail_support
+          enabled:            true
+      # AI Gateway is configured at the endpoint level, not under `config`.
+      # See `databricks bundle schema` for the exact `model_serving_endpoints`
+      # sub-schema; the field name + nesting moves between platform versions.
+      # On workspaces that support it inline in DAB, the block is named
+      # `ai_gateway_config` and sits at the same level as `config`.
+      ai_gateway:
+        guardrails:
+          input:
+            pii:
+              behavior: BLOCK
+          output:
+            pii:
+              behavior: BLOCK
+        rate_limits:
+          - calls:           60
+            renewal_period:  minute
+            key:             user
+        usage_tracking_config:
+          enabled: true
+        inference_table_config:
+          enabled: true
+
+  # ---------------------------------------------------------------------
+  # Quality monitor on the inference table the deploy step provisions.
+  # ---------------------------------------------------------------------
+  quality_monitors:
+    supervisor_inference_monitor:
+      table_name: main.retail_ops.retail_support_payload_request_logs
+      assets_dir: /Workspace/Users/retail-mlops/monitoring/retail_support
+      output_schema_name: main.retail_ops
+      inference_log:
+        timestamp_col: timestamp_ms
+        granularities: ["1 day", "1 hour"]
+        model_id_col:  model_version
+        prediction_col: response
+        problem_type:  PROBLEM_TYPE_REGRESSION
+
+  # ---------------------------------------------------------------------
+  # Nightly eval job that re-runs the eval set and updates the metrics
+  # dashboard.
+  # ---------------------------------------------------------------------
+  jobs:
+    nightly_supervisor_eval:
+      name: nightly_supervisor_eval
+      schedule:
+        quartz_cron_expression: "0 0 3 * * ?"
+        timezone_id: UTC
+      tasks:
+        - task_key: eval
+          notebook_task:
+            notebook_path: ../notebooks/run_supervisor_eval.py
+          new_cluster:
+            spark_version: "16.4.x-scala2.13"
+            node_type_id:  Standard_DS3_v2
+            num_workers:   1

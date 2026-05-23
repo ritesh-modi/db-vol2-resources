@@ -1,0 +1,79 @@
+# DEPLOY WITH: databricks bundle deploy --target dev   # or merge into your CI workflow
+#
+# Chapter 49, Listing 49.14 - retail_recommender_monitoring_bundle/databricks(excerpt)
+#
+# Extracted from the chapter generator script.
+
+# retail_recommender_monitoring_bundle/databricks.yml (excerpt)
+# Deploy with: databricks bundle deploy -t prod
+
+bundle:
+  name: retail-recommender-monitoring
+
+targets:
+  prod:
+    default: true
+    run_as:
+      service_principal_name: retail-mlops-sp@contoso.onmicrosoft.com
+
+resources:
+  quality_monitors:
+    user_features_monitor:
+      table_name:         main_prod.retail.user_features
+      output_schema_name: main_prod.retail_ops
+      time_series:
+        granularities: ["1 day", "1 week"]
+        timestamp_col: feature_ts
+      slicing_exprs:
+        - top_category_90d
+      baseline_table_name: main_prod.retail_ops.user_features_baseline
+      schedule:
+        quartz_cron_expression: "0 30 2 * * ?"
+        timezone_id: Asia/Kolkata
+
+    recommender_inference_monitor:
+      table_name:         main_prod.retail_ops.recommender_inference_payload
+      output_schema_name: main_prod.retail_ops
+      inference_log:
+        granularities:    ["1 day", "1 week"]
+        timestamp_col:    request_time
+        model_id_col:     served_entity_version
+        problem_type:     PROBLEM_TYPE_CLASSIFICATION
+        prediction_col:   prediction
+        prediction_proba_col: prediction_score
+        label_col:        clicked
+      slicing_exprs:
+        - request.top_category_90d
+      schedule:
+        quartz_cron_expression: "0 0 4 * * ?"
+        timezone_id: Asia/Kolkata
+
+    product_catalog_monitor:
+      table_name:         main_prod.retail.product_catalog
+      output_schema_name: main_prod.retail_ops
+      snapshot: {}
+      slicing_exprs: [category]
+      schedule:
+        quartz_cron_expression: "0 0 3 * * ?"
+        timezone_id: Asia/Kolkata
+
+  jobs:
+    retail_recommender_drift_retrain:
+      name: retail-recommender-drift-retrain-prod
+      tasks:
+        - task_key: retrain
+          notebook_task:
+            notebook_path: ../notebooks/retrain_on_drift.py
+
+  alerts:
+    user_features_drift_alert:
+      display_name: "Retail: user_features drift"
+      query_id:     ${var.drift_query_id}
+      condition:    {op: GREATER_THAN, operand: violations, threshold: 0}
+      notification_destinations: [retail-drift-webhook]
+
+  dashboards:
+    retail_recommender_ops:
+      display_name: Retail Recommender Ops
+      warehouse_id: ${var.warehouse_id}
+      file_path:    ../dashboards/retail_recommender_ops.lvdash.json
